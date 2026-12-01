@@ -19,8 +19,9 @@ const ROLES = [
   ["Sensor", Role.Sensor],
 ];
 
-// Team MetaMask wallets for Amoy. Fill these in before running roles:amoy.
-// Anything left as the zero address is skipped.
+// Team MetaMask wallets for Amoy. Fill these in before running roles:amoy, or leave
+// them as the zero address and set AMOY_MNEMONIC in .env to use its accounts 1 to 7.
+// A role with no wallet either way is skipped.
 const AMOY_WALLETS = {
   Farmer: ethers.ZeroAddress,
   Packer: ethers.ZeroAddress,
@@ -49,12 +50,12 @@ async function main() {
 
   const freshTrace = await ethers.getContractAt("FreshTrace", deployment.address, admin);
 
-  // test accounts on a local chain, the team's own wallets on Amoy
-  const targets = ROLES.map(([name, role], i) => ({
-    name,
-    role,
-    account: network.name === "localhost" ? signers[i + 1]?.address : AMOY_WALLETS[name],
-  }));
+  // the address in AMOY_WALLETS if one is filled in, otherwise accounts 1 to 7
+  // (Hardhat test accounts locally, the AMOY_MNEMONIC wallets on Amoy)
+  const targets = ROLES.map(([name, role], i) => {
+    const filledIn = network.name === "amoy" && AMOY_WALLETS[name] !== ethers.ZeroAddress;
+    return { name, role, account: filledIn ? AMOY_WALLETS[name] : signers[i + 1]?.address };
+  });
 
   const assigned = [];
   for (const target of targets) {

@@ -1,7 +1,11 @@
+// Uploads a certificate to IPFS through Pinata and prints its CID for registerBatch.
+// Usage: npm run upload-cert -- <file>
 require("dotenv").config({ quiet: true });
 const fs = require("fs");
 const path = require("path");
+const { cidOf } = require("./cid.js");
 
+// Sends the file to Pinata, which pins it on IPFS and returns the CID
 async function main() {
   if (!process.env.PINATA_JWT) {
     console.log("Put your Pinata JWT in PINATA_JWT in .env");
@@ -19,6 +23,7 @@ async function main() {
   const form = new FormData();
   form.append("file", new Blob([fs.readFileSync(file)]), path.basename(file));
   form.append("pinataMetadata", JSON.stringify({ name: path.basename(file) }));
+  form.append("pinataOptions", JSON.stringify({ cidVersion: 1 }));   // bafkrei... like scripts/cid.js
 
   console.log(`Uploading ${file} to IPFS through Pinata...`);
   const res = await fetch("https://api.pinata.cloud/pinning/pinFileToIPFS", {
@@ -36,8 +41,10 @@ async function main() {
   const cid = (await res.json()).IpfsHash;
   console.log("");
   console.log(`CID: ${cid}`);
-  console.log(`Link: https://ipfs.io/ipfs/${cid}`);
-  console.log(`Pinata link: https://gateway.pinata.cloud/ipfs/${cid}`);
+  if (fs.statSync(file).size <= 256 * 1024 && cid !== cidOf(fs.readFileSync(file))) {
+    console.log("Warning: this CID doesn't match the one check-file.js works out");
+  }
+  console.log(`Link: https://gateway.pinata.cloud/ipfs/${cid}`);
   console.log("");
   console.log("Paste the CID into the Register batch page. Only the CID goes on-chain.");
 }

@@ -50,25 +50,26 @@ interface IFreshTrace {
     }
 
     // ---- Events ----
-    // The UI listens to these to show what happened to a batch.
+    // Every state change emits one of these, so anyone can follow a batch in the logs (e.g. on Polygonscan).
 
-    event RoleAssigned(address indexed account, Role role);
-    event BatchRegistered(uint256 indexed batchId, address indexed farmer, string product, string certificateCID);
-    event CustodyTransferred(uint256 indexed batchId, address indexed from, address indexed to);
-    event StatusUpdated(uint256 indexed batchId, Status status);
-    event ReadingsRecorded(uint256 indexed batchId, int32 minValue, int32 maxValue, bytes32 logHash);
+    event RoleAssigned(address indexed account, Role role);   // admin set a wallet's role
+    event BatchRegistered(uint256 indexed batchId, address indexed farmer, string product, string certificateCID);   // new batch
+    event CustodyTransferred(uint256 indexed batchId, address indexed from, address indexed to);   // batch handed over
+    event StatusUpdated(uint256 indexed batchId, Status status);   // status moved forward
+    event ReadingsRecorded(uint256 indexed batchId, int32 minValue, int32 maxValue, bytes32 logHash);   // sensor summary saved
     event BatchFlagged(uint256 indexed batchId, int32 minValue, int32 maxValue);   // reading out of range
-    event BatchRecalled(uint256 indexed batchId, address indexed regulator, string reason);
+    event BatchRecalled(uint256 indexed batchId, address indexed regulator, string reason);   // regulator recalled it
 
     // ---- Errors ----
 
     error NotAdmin();                            // only the admin can assign roles
     error WrongRole(Role required, Role actual); // caller doesn't have the needed role
     error NotCurrentHolder();                    // only the holder can move the batch
-    error BatchNotFound(uint256 batchId);
+    error BatchNotFound(uint256 batchId);        // no batch with this ID
     error BatchIsFlagged(uint256 batchId);       // flagged batches can't move
     error BatchIsRecalled(uint256 batchId);      // recalled batches can't move
     error InvalidLimits();                       // minLimit must be lower than maxLimit
+    error EmptyBatchDetails();                   // product, quantity and certificate CID can't be empty
     error InvalidReadings();                     // minValue is greater than maxValue
     error InvalidRecipient();                    // sending to yourself or to a wallet that can't hold batches
     error StatusCannotGoBack();                  // status has to move forward

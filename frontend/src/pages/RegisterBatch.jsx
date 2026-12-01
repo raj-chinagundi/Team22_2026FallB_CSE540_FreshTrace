@@ -1,3 +1,5 @@
+// Register batch page: the farmer creates a batch with its safe range and certificate CID,
+// then gets a QR code for the crate that opens the customer page
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -15,6 +17,7 @@ export default function RegisterBatch() {
   const [cid, setCid] = useState("");
   const [newId, setNewId] = useState(null);
 
+  // Checks the form, then sends registerBatch with the limits converted to x10
   async function submit(e) {
     e.preventDefault();
     const qty = Number(quantity);

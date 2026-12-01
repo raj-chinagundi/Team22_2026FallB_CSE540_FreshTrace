@@ -59,12 +59,15 @@ async function main() {
     : process.env.AMOY_RPC_URL || "https://polygon-amoy-bor-rpc.publicnode.com";
   const provider = new ethers.JsonRpcProvider(rpcUrl, deployment.chainId, { staticNetwork: true });
 
-  // Sensor wallet: Hardhat account #7 locally, our own key from .env on Amoy
+  // Sensor wallet: account #7 of the Hardhat phrase locally. On Amoy, account #7 of
+  // AMOY_MNEMONIC, or SENSOR_PRIVATE_KEY if there's no phrase in .env.
   let sensor;
   if (network === "localhost") {
     sensor = ethers.HDNodeWallet.fromPhrase(HARDHAT_PHRASE, undefined, "m/44'/60'/0'/0/7").connect(provider);
+  } else if (process.env.AMOY_MNEMONIC) {
+    sensor = ethers.HDNodeWallet.fromPhrase(process.env.AMOY_MNEMONIC, undefined, "m/44'/60'/0'/0/7").connect(provider);
   } else {
-    if (!process.env.SENSOR_PRIVATE_KEY) fail("SENSOR_PRIVATE_KEY is empty in .env");
+    if (!process.env.SENSOR_PRIVATE_KEY) fail("put AMOY_MNEMONIC or SENSOR_PRIVATE_KEY in .env");
     sensor = new ethers.Wallet(process.env.SENSOR_PRIVATE_KEY, provider);
   }
 
