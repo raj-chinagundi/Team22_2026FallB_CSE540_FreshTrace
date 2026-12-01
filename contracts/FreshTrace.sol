@@ -22,6 +22,7 @@ contract FreshTrace is IFreshTrace {
     mapping(uint256 => TraceRecord[]) internal histories;  // batchId => custody/status history
     mapping(uint256 => Reading[]) internal readings;       // batchId => sensor summaries
 
+    // Whoever deploys the contract becomes the admin
     constructor() {
         admin = msg.sender;
     }
@@ -63,6 +64,7 @@ contract FreshTrace is IFreshTrace {
         _;
     }
 
+    // Only the current holder can move or update the batch
     modifier onlyHolder(uint256 batchId) {
         if (batches[batchId].currentHolder != msg.sender) revert NotCurrentHolder();
         _;
@@ -85,6 +87,10 @@ contract FreshTrace is IFreshTrace {
         int32 maxLimit,
         string calldata certificateCID
     ) external onlyRole(Role.Farmer) returns (uint256 batchId) {
+        // a batch without a product, quantity or certificate is useless to the customer
+        if (bytes(product).length == 0 || quantityKg == 0 || bytes(certificateCID).length == 0) {
+            revert EmptyBatchDetails();
+        }
         if (minLimit >= maxLimit) revert InvalidLimits();
         batchId = ++batchCount;
         batches[batchId] = Batch({

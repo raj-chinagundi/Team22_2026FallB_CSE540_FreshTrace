@@ -1,7 +1,7 @@
 // Admin page: shows the role of each team wallet and lets the admin set roles
 import { useEffect, useState } from "react";
 import { ethers } from "ethers";
-import { ROLE_NAMES, errorText, readContract, wallets } from "../contract.js";
+import { ROLE_NAMES, Role, errorText, readContract, wallets } from "../contract.js";
 import { useWallet } from "../wallet.jsx";
 import { TxStatus, useTx } from "../tx.jsx";
 
@@ -73,7 +73,7 @@ export default function Admin() {
               <tbody>
                 {Object.entries(wallets).map(([name, a]) => (
                   <tr key={name}>
-                    <td>{name}</td>
+                    <td>{ROLE_NAMES[Role[name]] ?? name}</td>
                     <td className="mono">{a}</td>
                     <td>{roles[a] === undefined ? "…" : ROLE_NAMES[roles[a]]}</td>
                   </tr>

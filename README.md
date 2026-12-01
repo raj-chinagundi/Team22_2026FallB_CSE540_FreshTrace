@@ -13,7 +13,7 @@ FreshTrace tracks batches from farm to retailer through a React web UI, MetaMask
 - A farmer registers each batch, and it gets handed from one party to the next. Only the current holder can transfer it or update its status.
 - When registering, the farmer sets a safe range for the sensor readings. A simulated sensor posts the min and max of each set of readings, plus a hash of the full log. If a reading is out of range, the batch is flagged and can't be transferred anymore.
 - A regulator can recall any batch, which freezes it.
-- Inspection certificates are stored on IPFS. Only the CID goes on-chain, so if someone changes a certificate it won't match.
+- Inspection certificates are stored on IPFS. Only the CID goes on-chain, so if someone changes a certificate it won't match. `npm run check:local` shows this for a certificate or a sensor log.
 - Customers scan a QR code to see the batch history. They don't need a wallet.
 
 Physical sensor hardware and payments are out of scope. Sensor readings come from a simulated sensor script.
@@ -21,6 +21,14 @@ Physical sensor hardware and payments are out of scope. Sensor readings come fro
 ![FreshTrace architecture](docs/architecture.png)
 
 *Figure 1. FreshTrace architecture and batch lifecycle*
+
+## Live deployment
+
+FreshTrace is deployed on the Polygon Amoy testnet (chain ID 80002):
+
+- Contract: [`0x25a3751d19F76b1EEB67329A10F11F753058a529`](https://amoy.polygonscan.com/address/0x25a3751d19F76b1EEB67329A10F11F753058a529)
+- `deployments/amoy.json` has the address, the ABI and the team's role wallets, so the web UI runs against it with `VITE_NETWORK=amoy`
+- Batches #1 and #2 went from the farmer to the retailer with sensor readings; batch #3 was flagged by an out-of-range reading and recalled
 
 ## Smart contract design
 
@@ -45,14 +53,26 @@ Status only moves forward: Harvested → Packed → InTransit → AtDistribution
 
 Flagged or recalled batches can't be transferred or updated. Readings and limits are stored as integers ×10, so 4.5 °C is stored as 45.
 
+Every failed check reverts with a custom error from the interface (`NotAdmin`, `WrongRole`, `NotCurrentHolder`, `BatchNotFound`, `BatchIsFlagged`, `BatchIsRecalled`, `InvalidLimits`, `EmptyBatchDetails`, `InvalidReadings`, `InvalidRecipient`, `StatusCannotGoBack`). The web UI turns these into short messages.
+
+What is stored where:
+
+| Data | Where | Why |
+|---|---|---|
+| Batch details, holder, status, flag, recall | On-chain (`batches`) | Needed by the contract's checks |
+| Custody and status history | On-chain (`histories`), plus events | The customer's journey view |
+| Sensor min, max, log hash | On-chain (`readings`) | Cheap, and enough to flag the batch |
+| Full sensor log | Off-chain JSON (`sensor-logs/`) | Too big to store on-chain, its hash is on-chain |
+| Certificate PDF | IPFS (Pinata) | Only the CID is on-chain |
+
 ## Repository structure
 
 ```
 contracts/   interface and main contract
 test/        Hardhat tests
-scripts/     deploy, role setup, sensor simulator, IPFS upload
+scripts/     deploy, role setup, demo data, sensor simulator, IPFS upload, file check
 frontend/    React web UI
-docs/        architecture figure
+docs/        architecture figure and a sample certificate
 ```
 
 ## Dependencies
@@ -106,12 +126,30 @@ npm run sensor:local -- 2 --bad    # one reading 3 °C too warm, so batch 2 gets
 The full log is saved to `sensor-logs/`. Only the min, the max and the log's keccak256 hash go
 on-chain.
 
+Checking an off-chain file against the chain (no wallet needed):
+
+```bash
+npm run check:local -- 1 docs/sample-certificate.pdf               # certificate vs. certificateCID
+npm run check:local -- 1 sensor-logs/localhost-batch1-seed.json    # sensor log vs. logHash
+```
+
+It prints `MATCH`, or `NO MATCH` if even one byte of the file was changed. The demo batch uses the
+CID of `docs/sample-certificate.pdf` (worked out by `scripts/cid.js`, the same CID IPFS gives it).
+
 Polygon Amoy:
 
-1. Put a test account's private key in `DEPLOYER_PRIVATE_KEY` in `.env` and fund it from the faucet.
-2. Run `npm run deploy:amoy`. The deployer becomes the admin.
-3. Fill in the team's wallet addresses in `AMOY_WALLETS` at the top of `scripts/setup-roles.js`,
-   then run `npm run roles:amoy`. Any address still left as the zero address is skipped.
+1. Make 8 MetaMask accounts from one test phrase (Admin, Farmer, Packer, Carrier,
+   DistributionCenter, Retailer, Regulator, Sensor, in that order) and put the phrase in
+   `AMOY_MNEMONIC` in `.env`. Never use a phrase that holds real funds.
+2. Get POL for the Admin account from the [faucet](https://faucet.polygon.technology) and send a
+   little to each role wallet for gas.
+3. `npm run deploy:amoy`, then `npm run roles:amoy` (gives accounts 2 to 8 their roles; or fill in
+   `AMOY_WALLETS` in `scripts/setup-roles.js` to use other addresses).
+4. Optional: `npm run seed:amoy` for the demo batch and `npm run sensor:amoy -- <batchId>`.
+5. In `frontend/.env` set `VITE_NETWORK=amoy`.
+
+Without a phrase, `DEPLOYER_PRIVATE_KEY` and `SENSOR_PRIVATE_KEY` still work for the deploy, the
+roles (with `AMOY_WALLETS` filled in) and the sensor.
 
 ## How it's used
 
@@ -122,7 +160,35 @@ Polygon Amoy:
 5. A regulator can recall any batch on the Recall page (`recallBatch`).
 6. The customer scans the QR code, which opens the Verify batch page (`/batch/:id`). It shows `getBatch`, `getHistory` and `getReadings` and needs no wallet.
 
-To see gas costs, run `REPORT_GAS=true npx hardhat test`.
+## Testing
+
+```bash
+npx hardhat test                     # 34 tests
+REPORT_GAS=true npx hardhat test     # same, plus gas used per function
+npx hardhat coverage                 # line and branch coverage
+```
+
+| Test file | What it covers |
+|---|---|
+| `Roles.test.js` | Admin-only `setRole`, role checks on every restricted function |
+| `BatchCustody.test.js` | `registerBatch` (empty details, bad limits), `transferCustody` (holder only, bad recipients) |
+| `StatusAndViews.test.js` | Forward-only status, holder-only updates, `getBatch` and `getHistory` |
+| `SensorAndRecall.test.js` | In-range and out-of-range readings, limits exactly on the edge, flag freeze, recall freeze |
+| `EndToEnd.test.js` | One batch from farmer to retailer with every role |
+
+Gas used per transaction, from receipts (optimizer on, 200 runs). Polygon Amoy charges a bit more
+gas per call than the local Hardhat chain; deployment is the same.
+
+| Transaction | Hardhat | Polygon Amoy |
+|---|---|---|
+| Deploy | 1,604,702 | 1,604,702 |
+| `registerBatch` (59-character CID) | ~260,000 | ~292,000 |
+| `recordReadings` | 103,000 to 125,000 | 124,000 to 145,000 |
+| `transferCustody` | ~62,000 | ~77,000 |
+| `updateStatus` | ~59,000 | ~71,000 |
+| `setRole` | ~46,000 | ~49,000 |
+| `recallBatch` | ~35,000 | ~44,000 |
+| One batch, farm to retailer (register, 4 transfers, 4 status updates, 1 reading) | 867,048 | 1,027,500 (0.082 POL at 79.9 gwei) |
 
 ### Running the web UI
 

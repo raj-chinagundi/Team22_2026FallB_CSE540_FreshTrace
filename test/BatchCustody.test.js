@@ -33,6 +33,20 @@ describe("FreshTrace - batches and custody", function () {
       .to.be.revertedWithCustomError(freshTrace, "InvalidLimits");
   });
 
+  // Product, quantity and certificate CID are required
+  it("rejects empty batch details", async function () {
+    const bad = [
+      ["", 100, 20, 80, cid],
+      ["Lettuce", 0, 20, 80, cid],
+      ["Lettuce", 100, 20, 80, ""],
+    ];
+    for (const args of bad) {
+      await expect(freshTrace.connect(farmer).registerBatch(...args))
+        .to.be.revertedWithCustomError(freshTrace, "EmptyBatchDetails");
+    }
+    expect(await freshTrace.batchCount()).to.equal(0);
+  });
+
   // Each handoff emits CustodyTransferred with the old and new holder
   it("moves farmer to packer to carrier", async function () {
     await freshTrace.connect(farmer).registerBatch("Lettuce", 100, 20, 80, cid);

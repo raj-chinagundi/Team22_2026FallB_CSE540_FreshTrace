@@ -51,11 +51,12 @@ export function shortAddr(address) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-// Shows "Packer (0x3C44…93BC)" for our known wallets, otherwise just the short address
+// Shows "Packer (0x3C44…93BC)" for our known wallets, otherwise just the short address.
+// The wallets keys are enum names, so "DistributionCenter" is shown as "Distribution center".
 export function labelFor(address) {
   if (!address) return "";
   const name = Object.keys(wallets).find((n) => wallets[n].toLowerCase() === address.toLowerCase());
-  return name ? `${name} (${shortAddr(address)})` : shortAddr(address);
+  return name ? `${ROLE_NAMES[Role[name]] ?? name} (${shortAddr(address)})` : shortAddr(address);
 }
 
 // Readings and limits are stored x10 on-chain, so 45 -> "4.5 °C"
@@ -82,8 +83,10 @@ export function addressLink(address) {
   return NET?.explorer ? `${NET.explorer}/address/${address}` : null;
 }
 
+// Pinata's public gateway. Any gateway gives the same file for a CID, this one just
+// loads pinned certificates fastest (ipfs.io is slow or blocked on some networks).
 export function ipfsLink(cid) {
-  return `https://ipfs.io/ipfs/${cid}`;
+  return `https://gateway.pinata.cloud/ipfs/${cid}`;
 }
 
 // getBatch returns a Result with BigInts, this turns it into a plain object
@@ -121,6 +124,7 @@ const ERROR_HELP = {
   BatchIsFlagged: "batch is flagged, it can't move",
   BatchIsRecalled: "batch was recalled",
   InvalidLimits: "min limit has to be lower than max limit",
+  EmptyBatchDetails: "product, quantity and certificate CID can't be empty",
   InvalidReadings: "min reading is higher than max reading",
   InvalidRecipient: "that wallet can't receive a batch",
   StatusCannotGoBack: "status can only move forward",

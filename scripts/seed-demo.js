@@ -1,12 +1,16 @@
 // Rebuilds the demo state on the local chain, since it's wiped every time the node
 // restarts. Walks one batch from the farm to the retailer with one sensor reading.
 // Run with npm run seed:local, or npm run demo:local for deploy + roles + seed.
+// Also runs on Amoy (npm run seed:amoy) when AMOY_MNEMONIC is in .env.
 const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
+const { cidOf } = require("./cid.js");
 
-// TODO: replace with the sample certificate CID from upload-certificate.js
-const SAMPLE_CID = "bafkreisamplecertificatecidplaceholder";
+// The demo batch uses the CID of docs/sample-certificate.pdf, the same CID that
+// npm run upload-cert prints, so npm run check:local -- 1 docs/sample-certificate.pdf matches
+const CERTIFICATE = path.join(__dirname, "..", "docs", "sample-certificate.pdf");
+const SAMPLE_CID = cidOf(fs.readFileSync(CERTIFICATE));
 
 // Same numbers as the Status enum in IFreshTrace.sol
 const Status = { Harvested: 0, Packed: 1, InTransit: 2, AtDistributionCenter: 3, AtRetailer: 4 };
@@ -19,15 +23,9 @@ async function send(label, txPromise) {
 }
 
 async function main() {
-  if (network.name !== "localhost") {
-    console.error("The seed script only runs on localhost (npm run seed:local).");
-    process.exitCode = 1;
-    return;
-  }
-
-  const file = path.join(__dirname, "..", "deployments", "localhost.json");
+  const file = path.join(__dirname, "..", "deployments", `${network.name}.json`);
   if (!fs.existsSync(file)) {
-    console.error("No deployments/localhost.json found. Run npm run deploy:local first.");
+    console.error(`No deployments/${network.name}.json found. Deploy first.`);
     process.exitCode = 1;
     return;
   }
@@ -35,10 +33,15 @@ async function main() {
 
   // Same accounts as setup-roles.js (#0 admin, #6 regulator aren't needed here)
   const [, farmer, packer, carrier, dc, retailer, , sensor] = await ethers.getSigners();
+  if (!sensor) {
+    console.error("Needs 8 accounts. On Amoy put AMOY_MNEMONIC in .env.");
+    process.exitCode = 1;
+    return;
+  }
   const freshTrace = await ethers.getContractAt("FreshTrace", deployment.address);
 
   if (Number(await freshTrace.roleOf(farmer.address)) !== 1) {
-    console.error("Roles aren't set up yet. Run npm run roles:local first.");
+    console.error("Roles aren't set up yet. Run the setup-roles script first.");
     process.exitCode = 1;
     return;
   }
@@ -68,7 +71,7 @@ async function main() {
   const logHash = ethers.keccak256(ethers.toUtf8Bytes(text));
   const logDir = path.join(__dirname, "..", "sensor-logs");
   fs.mkdirSync(logDir, { recursive: true });
-  fs.writeFileSync(path.join(logDir, `localhost-batch${id}-seed.json`), text);
+  fs.writeFileSync(path.join(logDir, `${network.name}-batch${id}-seed.json`), text);
   await send("Sensor: 1.8 °C to 3.4 °C, within limits", freshTrace.connect(sensor).recordReadings(id, 18, 34, logHash));
 
   await send("Carrier -> Distribution center", freshTrace.connect(carrier).transferCustody(id, dc.address));
@@ -78,6 +81,7 @@ async function main() {
 
   console.log("");
   console.log(`Batch #${id} "Romaine lettuce" is at the retailer. Open http://localhost:5173/batch/${id}`);
+  console.log(`Certificate CID: ${SAMPLE_CID}`);
 }
 
 // Only the first line of the error, e.g. "Cannot connect to the network localhost"

@@ -15,6 +15,9 @@
     "sensor:local": "node scripts/sensor-simulator.js localhost",
     "sensor:amoy": "node scripts/sensor-simulator.js amoy",
     "seed:local": "hardhat run scripts/seed-demo.js --network localhost",
+    "seed:amoy": "hardhat run scripts/seed-demo.js --network amoy",
+    "check:local": "node scripts/check-file.js localhost",
+    "check:amoy": "node scripts/check-file.js amoy",
     "demo:local": "npm run deploy:local && npm run roles:local && npm run seed:local",
     "upload-cert": "node scripts/upload-certificate.js"
   },
